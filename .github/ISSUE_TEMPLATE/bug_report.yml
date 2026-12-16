@@ -1,0 +1,59 @@
+name: Bug report
+description: Messenger still jumps, or something in Messenger stopped working
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Facebook changes its web app often, so details matter.
+        Please remove any private message text before posting.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+      placeholder: |
+        1. Opened a long chat on facebook.com/messages
+        2. Scrolled up ~2 screens and replied to a message
+        3. The chat jumped to the bottom
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where?
+      options:
+        - facebook.com/messages (full chat)
+        - Chat pop-up on facebook.com
+        - messenger.com
+        - Other (describe above)
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 143, Firefox 146, ...
+    validations:
+      required: true
+  - type: input
+    id: manager
+    attributes:
+      label: Userscript manager and version
+      placeholder: Violentmonkey 2.31, Tampermonkey 5.4, ...
+    validations:
+      required: true
+  - type: input
+    id: footer
+    attributes:
+      label: Menu footer
+      description: Right-click the shield button. What does the last line say?
+      placeholder: v1.0.0 · full protection
+  - type: textarea
+    id: logs
+    attributes:
+      label: Debug log (optional but very helpful)
+      description: |
+        Menu → enable "Debug logging", reproduce the problem, then copy the `[ScrollGuard]` lines
+        from the browser console (F12 → Console). The output of `__messengerScrollGuard.status()` helps too.
+      render: text
