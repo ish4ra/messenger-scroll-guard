@@ -1,0 +1,32 @@
+{
+  "name": "messenger-scroll-guard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Userscript that stops Facebook Messenger from jumping away from the messages you are reading and replying to.",
+  "license": "MIT",
+  "author": "Ishara Lakshan",
+  "homepage": "https://github.com/ish4ra/messenger-scroll-guard#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ish4ra/messenger-scroll-guard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ish4ra/messenger-scroll-guard/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "check:meta": "node scripts/check-meta.cjs",
+    "test": "node --test \"test/**/*.test.cjs\"",
+    "serve": "node test/serve.cjs",
+    "verify": "npm run lint && npm run check:meta && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "playwright": "^1.63.0"
+  }
+}

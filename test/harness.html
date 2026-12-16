@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Messenger Scroll Guard: test harness</title>
+<!--
+  A stand-in for Messenger that reproduces every way it moves the view.
+  It is used by the automated tests and is handy for manual testing:
+
+    npm run serve        then open http://localhost:8377/t/1?mode=scrollTop
+
+  Query parameters
+    mode     what happens after you send a message:
+             scrollTop | smooth | intoView | focus | rerender | remount |
+             stick | reload | all | none
+    reverse  1 = column-reverse message list (newest at scrollTop 0)
+             (reload keeps the newest 30 rows; tests set window.__keep to change it)
+    nocomp   1 = do not compensate when older history is inserted above
+    inject   1 = load ../messenger-scroll-guard.user.js before the page
+                 (like @run-at document-start), for manual testing
+-->
+<script>
+  // Manual testing: load the userscript first, the way a script manager would.
+  if (new URLSearchParams(location.search).get('inject') === '1') {
+    document.write('<script src="/messenger-scroll-guard.user.js"><\/script>');
+  }
+</script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; font: 14px/1.4 system-ui, sans-serif; color: #050505; background: #fff; }
+  nav { width: 240px; display: flex; flex-direction: column; border-right: 1px solid #ddd; }
+  nav h1 { font-size: 18px; margin: 12px 16px; }
+  #inbox { flex: 1; overflow-y: auto; min-height: 0; overflow-anchor: none; }
+  #inbox a { display: block; padding: 14px 16px; color: inherit; text-decoration: none; border-bottom: 1px solid #f0f0f0; }
+  #inbox a.active { background: #e7f0ff; }
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
+  header { height: 56px; display: flex; align-items: center; padding: 0 16px; border-bottom: 1px solid #ddd; font-weight: 600; }
+  .scroller { flex: 1; overflow-y: auto; min-height: 0; overflow-anchor: none; }
+  .scroller.reverse { display: flex; flex-direction: column-reverse; }
+  .row { padding: 8px 16px; }
+  .bubble { display: inline-block; max-width: 70%; padding: 8px 12px; border-radius: 16px; background: #f0f0f0; }
+  .row.me { text-align: right; }
+  .row.me .bubble { background: #0866ff; color: #fff; }
+  .quote { display: block; font-size: 12px; opacity: .75; cursor: pointer; text-decoration: underline; }
+  #jump { position: absolute; right: 24px; bottom: 84px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #ccc; background: #fff; cursor: pointer; }
+  .composer { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #ddd; align-items: flex-end; }
+  .composer [role="textbox"] { flex: 1; min-height: 36px; max-height: 120px; overflow: auto; padding: 8px 12px; border-radius: 18px; background: #f0f2f5; outline: none; }
+  .composer button { height: 36px; padding: 0 14px; border-radius: 18px; border: 0; background: #0866ff; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<nav aria-label="Chats">
+  <h1>Chats</h1>
+  <div id="inbox" role="grid"></div>
+</nav>
+<main role="main">
+  <header id="title">Chat</header>
+  <div class="scroller" id="scroller" role="grid" aria-label="Messages in conversation"><div id="list"></div></div>
+  <button id="jump" type="button" aria-label="Scroll to latest">↓</button>
+  <div class="composer">
+    <div role="textbox" contenteditable="true" aria-label="Message" id="composer"></div>
+    <button type="button" id="send" aria-label="Press enter to send">Send</button>
+  </div>
+</main>
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  const MODE = params.get('mode') || 'scrollTop';
+  const REVERSE = params.get('reverse') === '1';
+  const NOCOMP = params.get('nocomp') === '1';
+  const TOTAL = 300;
+  const PAGE = 20;
+  const WORDS = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua'.split(' ');
+
+  let sc = document.getElementById('scroller');
+  let list = document.getElementById('list');
+  const composer = document.getElementById('composer');
+  let thread = threadFromPath();
+  let oldest = TOTAL; // index of the oldest loaded message
+  let sent = 0;
+  let loading = false;
+  const log = [];
+
+  if (REVERSE) sc.classList.add('reverse');
+
+  function threadFromPath() {
+    const m = location.pathname.match(/\/t\/([^/]+)/);
+    return m ? m[1] : '1';
+  }
+
+  function text(i) {
+    let n = 4 + ((i * 7919) % 37);
+    const out = [];
+    for (let k = 0; k < n; k++) out.push(WORDS[(i * 31 + k * 17) % WORDS.length]);
+    return out.join(' ');
+  }
+
+  function makeRow(i) {
+    const row = document.createElement('div');
+    row.className = 'row' + (i % 3 === 0 ? ' me' : '');
+    row.setAttribute('role', 'row');
+    row.dataset.i = String(i);
+    const b = document.createElement('div');
+    b.className = 'bubble';
+    if (i % 10 === 5 && i > 30) {
+      const q = document.createElement('span');
+      q.className = 'quote';
+      q.dataset.target = String(i - 25);
+      q.textContent = '↪ replying to message ' + (i - 25);
+      b.appendChild(q);
+    }
+    b.appendChild(document.createTextNode('Chat ' + thread + ' message ' + i + ': ' + text(i)));
+    row.appendChild(b);
+    return row;
+  }
+
+  function bottomTop() { return REVERSE ? 0 : sc.scrollHeight - sc.clientHeight; }
+  function toBottom() { sc.scrollTop = bottomTop(); }
+  function distanceFromBottom() { return REVERSE ? -sc.scrollTop : sc.scrollHeight - sc.clientHeight - sc.scrollTop; }
+
+  function render(count) {
+    oldest = TOTAL - count;
+    list.textContent = '';
+    for (let i = oldest; i < TOTAL; i++) list.appendChild(makeRow(i));
+  }
+
+  function loadOlder(compensate) {
+    if (oldest <= 0) return false;
+    const frag = document.createDocumentFragment();
+    const from = Math.max(0, oldest - PAGE);
+    for (let i = from; i < oldest; i++) frag.appendChild(makeRow(i));
+    const before = sc.scrollHeight;
+    list.insertBefore(frag, list.firstChild);
+    oldest = from;
+    if (compensate !== false && !NOCOMP && !REVERSE) sc.scrollTop = sc.scrollTop + (sc.scrollHeight - before);
+    log.push('loadOlder');
+    return true;
+  }
+
+  sc.addEventListener('scroll', onScroll);
+  function onScroll() {
+    if (window.__noAutoLoad) return; // tests: pretend Messenger is slow to load history
+    const nearOldest = REVERSE ? sc.scrollHeight - sc.clientHeight + sc.scrollTop < 60 : sc.scrollTop < 60;
+    if (nearOldest && !loading && oldest > 0) {
+      loading = true;
+      setTimeout(() => { loading = false; loadOlder(); }, 150);
+    }
+  }
+
+  // ---- the hijacks ---------------------------------------------------------
+  function hijack(lastRow) {
+    const modes = MODE === 'all' ? ['scrollTop', 'intoView', 'stick'] : [MODE];
+    for (const m of modes) {
+      log.push('hijack:' + m);
+      switch (m) {
+        case 'scrollTop': setTimeout(toBottom, 30); break;
+        case 'smooth': setTimeout(() => sc.scrollTo({ top: bottomTop(), behavior: 'smooth' }), 30); break;
+        case 'intoView': setTimeout(() => lastRow.scrollIntoView({ block: 'end' }), 30); break;
+        case 'focus': setTimeout(() => { lastRow.tabIndex = -1; lastRow.focus(); }, 30); break;
+        case 'stick': {
+          const t0 = performance.now();
+          const id = setInterval(() => { toBottom(); if (performance.now() - t0 > 600) clearInterval(id); }, 16);
+          break;
+        }
+        case 'rerender':
+          // Same messages, brand-new DOM nodes (React re-keyed the list).
+          setTimeout(() => {
+            list.replaceChildren(...Array.from(list.children, (r) => r.cloneNode(true)));
+            toBottom();
+          }, 30);
+          break;
+        case 'remount':
+          setTimeout(() => {
+            const fresh = document.createElement('div');
+            fresh.className = sc.className;
+            fresh.id = 'scroller';
+            fresh.setAttribute('role', 'grid');
+            fresh.setAttribute('aria-label', 'Messages in conversation');
+            const newList = document.createElement('div');
+            newList.id = 'list';
+            for (const r of list.children) newList.appendChild(r.cloneNode(true));
+            fresh.appendChild(newList);
+            sc.replaceWith(fresh);
+            sc = fresh;
+            list = newList;
+            sc.addEventListener('scroll', onScroll);
+            toBottom();
+          }, 30);
+          break;
+        case 'reload':
+          // Throw the history away: only the newest messages survive.
+          setTimeout(() => {
+            const keep = Array.from(list.children).slice(-(window.__keep || 30));
+            oldest = Number(keep[0].dataset.i) || TOTAL - 30;
+            list.replaceChildren(...keep.map((r) => r.cloneNode(true)));
+            toBottom();
+          }, 30);
+          break;
+        default: break;
+      }
+    }
+  }
+
+  function send() {
+    const msg = composer.textContent.trim();
+    if (!msg) return;
+    composer.textContent = '';
+    const row = document.createElement('div');
+    row.className = 'row me';
+    row.setAttribute('role', 'row');
+    row.dataset.i = 'sent-' + (++sent);
+    row.dataset.sent = '1';
+    const b = document.createElement('div');
+    b.className = 'bubble';
+    b.textContent = msg + ' (#' + sent + ')';
+    row.appendChild(b);
+    list.appendChild(row);
+    log.push('send');
+    hijack(row);
+  }
+
+  // An incoming message: like Messenger, only stick to the bottom if you are there.
+  function incoming() {
+    const wasAtBottom = distanceFromBottom() < 100;
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.setAttribute('role', 'row');
+    row.dataset.i = 'in-' + Date.now();
+    const b = document.createElement('div');
+    b.className = 'bubble';
+    b.textContent = 'Incoming ' + new Date().toISOString();
+    row.appendChild(b);
+    list.appendChild(row);
+    if (wasAtBottom) toBottom();
+  }
+
+  composer.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+  document.getElementById('send').addEventListener('click', send);
+  document.getElementById('jump').addEventListener('click', () => sc.scrollTo({ top: bottomTop(), behavior: 'smooth' }));
+  document.addEventListener('click', (e) => {
+    const q = e.target.closest && e.target.closest('.quote');
+    if (!q) return;
+    // Like Messenger: "fetch", then bring the quoted message into view.
+    setTimeout(() => {
+      const target = list.querySelector('[data-i="' + q.dataset.target + '"]');
+      if (target) target.scrollIntoView({ block: 'center' });
+    }, 300);
+  });
+
+  // ---- inbox & chat switching (same scroller element is reused) -------------
+  const inbox = document.getElementById('inbox');
+  for (let t = 1; t <= 40; t++) {
+    const a = document.createElement('a');
+    a.href = '/t/' + t + location.search;
+    a.setAttribute('role', 'row');
+    a.textContent = 'Chat ' + t;
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      history.pushState({}, '', a.getAttribute('href'));
+      openThread();
+    });
+    inbox.appendChild(a);
+  }
+
+  function openThread() {
+    thread = threadFromPath();
+    document.getElementById('title').textContent = 'Chat ' + thread;
+    for (const a of inbox.children) a.classList.toggle('active', a.textContent === 'Chat ' + thread);
+    render(60);
+    // Messenger positions the chat at the latest message, then again once
+    // "images" have loaded.
+    requestAnimationFrame(toBottom);
+    setTimeout(toBottom, 250);
+  }
+  window.addEventListener('popstate', openThread);
+  openThread();
+
+  window.harness = {
+    get scroller() { return sc; },
+    get list() { return list; },
+    mode: MODE,
+    reverse: REVERSE,
+    log,
+    loadOlder,
+    incoming,
+    distanceFromBottom,
+    rowOffset(i) {
+      const r = list.querySelector('[data-i="' + i + '"]');
+      return r ? r.getBoundingClientRect().top - sc.getBoundingClientRect().top : null;
+    },
+    centerRow() {
+      const r = sc.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + 60, r.top + r.height / 2);
+      const row = hit && hit.closest('[data-i]');
+      return row ? row.dataset.i : null;
+    },
+  };
+})();
+</script>
+</body>
+</html>
