@@ -5,7 +5,14 @@
 A small userscript for Violentmonkey and Tampermonkey that keeps Messenger's conversation view
 where *you* put it. Your own scrolling is never touched.
 
-[![Install from GitHub](https://img.shields.io/badge/install-userscript-0866ff?style=for-the-badge)](https://raw.githubusercontent.com/ish4ra/messenger-scroll-guard/main/messenger-scroll-guard.user.js)
+<p align="center">
+  <a href="https://raw.githubusercontent.com/ish4ra/messenger-scroll-guard/main/messenger-scroll-guard.user.js"><img src="docs/assets/install-violentmonkey.svg" alt="Install with Violentmonkey" height="52"></a>
+  &nbsp;
+  <a href="https://raw.githubusercontent.com/ish4ra/messenger-scroll-guard/main/messenger-scroll-guard.user.js"><img src="docs/assets/install-tampermonkey.svg" alt="Install with Tampermonkey" height="52"></a>
+</p>
+
+<p align="center"><sub>One click: your userscript manager opens its install page. No manager yet? Get <a href="https://violentmonkey.github.io/">Violentmonkey</a> or <a href="https://www.tampermonkey.net/">Tampermonkey</a> first.</sub></p>
+
 [![CI](https://github.com/ish4ra/messenger-scroll-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/ish4ra/messenger-scroll-guard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -52,8 +59,15 @@ The guard only holds once you have scrolled up.
 
 ### 2. Install the script
 
-**[Click here to install from GitHub](https://raw.githubusercontent.com/ish4ra/messenger-scroll-guard/main/messenger-scroll-guard.user.js)**.
-Your manager opens an install page. Click **Install** / **Confirm installation**.
+<p align="center">
+  <a href="https://raw.githubusercontent.com/ish4ra/messenger-scroll-guard/main/messenger-scroll-guard.user.js"><img src="docs/assets/install-violentmonkey.svg" alt="Install with Violentmonkey" height="52"></a>
+  &nbsp;
+  <a href="https://raw.githubusercontent.com/ish4ra/messenger-scroll-guard/main/messenger-scroll-guard.user.js"><img src="docs/assets/install-tampermonkey.svg" alt="Install with Tampermonkey" height="52"></a>
+</p>
+
+Click the button for your manager. It opens the script's install page; click **Install** /
+**Confirm installation**. Both buttons install the same script, so either one works with
+whichever manager you have.
 
 Alternatively: _Greasy Fork listing coming soon._
 
@@ -208,3 +222,8 @@ stand-in for Messenger that reproduces every known way the view gets hijacked. S
 
 _Not affiliated with, endorsed by, or sponsored by Meta Platforms, Inc. "Facebook" and
 "Messenger" are trademarks of Meta Platforms, Inc._
+
+_The install buttons use the [Violentmonkey](https://github.com/violentmonkey/violentmonkey) logo
+(MIT License) and the Tampermonkey logo from [Simple Icons](https://simpleicons.org/) (CC0). Both
+names and logos belong to their respective owners and are used only to identify the
+compatible managers._
