@@ -21,7 +21,8 @@ project uses [Semantic Versioning](https://semver.org/).
   layout shifts or remounts. It works even when page hooks are unavailable
   (fallback mode).
 - **Recovery:** restores your place when Messenger rebuilds the chat, and offers
-  **Find my place** when the history you were reading was thrown away.
+  **Find my place** when the history you were reading was thrown away. This includes the
+  case where only the message you were reading was unloaded.
 - Your own wheel, trackpad, touch, keyboard, scrollbar and middle-click scrolling is
   never blocked. Clicks in the chat (quoted replies, "jump to latest", search results)
   still work.

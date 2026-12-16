@@ -757,6 +757,27 @@
     }
     const delta = offsetOf(s, a.node) - a.offset;
     if (Math.abs(delta) > CFG.driftTolerance) correct(s, delta);
+    if (a !== s.anchors[0]) watchPrimary(s, s.anchors[0]);
+  }
+
+  // The view is being held by a backup anchor (top or bottom of the screen)
+  // because the message you were reading (the primary anchor) vanished. If it
+  // does not come back, offer to go find it.
+  function watchPrimary(s, primary) {
+    if (!primary || primary.watching || !primary.sig) return;
+    const node = findBySignature(s, primary);
+    if (node) {
+      primary.node = node;
+      return;
+    }
+    primary.watching = true;
+    log('the message you were reading disappeared; holding on to a neighbour');
+    setTimeout(() => {
+      if (s.anchors[0] !== primary || !s.el.isConnected) return; // you scrolled since
+      if (primary.node && primary.node.isConnected && s.el.contains(primary.node)) return;
+      if (findBySignature(s, primary)) return;
+      reportLost(s, [stripNode(primary)], 'Messenger unloaded the message you were reading.');
+    }, CFG.lostGraceMs + 50);
   }
 
   function correct(s, delta) {
@@ -768,7 +789,9 @@
       return;
     }
     s.corrections.push(t);
-    internalScroll(s.el, getTop(s.el) + delta);
+    const before = getTop(s.el);
+    internalScroll(s.el, before + delta);
+    if (Math.abs(getTop(s.el) - before) < 1) return; // already as close as the content allows
     // Small shifts (an image finished loading) are fixed silently.
     noteBlocked(s, 'correction ' + Math.round(delta) + 'px', Math.abs(delta) < CFG.jumpPx);
   }
@@ -803,11 +826,11 @@
     }, CFG.lostGraceMs + 50);
   }
 
-  function reportLost(s, anchors) {
+  function reportLost(s, anchors, text) {
     if (s.kind !== 'conversation' || !settings.enabled) return;
     s.lastLost = anchors;
     ui.refresh();
-    notice('Messenger reloaded this chat and moved you.', {
+    notice(text || 'Messenger reloaded this chat and moved you.', {
       action: 'Find my place',
       onAction: () => seek(s, anchors),
       force: true,
@@ -869,7 +892,13 @@
           break;
         }
         const before = s.el.scrollHeight;
-        internalScroll(s.el, oldestTop(s));
+        const oldest = oldestTop(s);
+        if (Math.abs(getTop(s.el) - oldest) < 1 && maxScroll(s.el) > 1) {
+          // Already at the top: nudge so Messenger sees a scroll and loads more.
+          internalScroll(s.el, oldest + 1);
+          await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50)));
+        }
+        internalScroll(s.el, oldest);
         const grew = await waitFor(() => token.cancelled || s.el.scrollHeight !== before, CFG.seekStepTimeoutMs);
         stale = grew ? 0 : stale + 1;
         if (stale >= 3) break; // reached the beginning of the chat

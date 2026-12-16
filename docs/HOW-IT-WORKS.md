@@ -113,8 +113,13 @@ signature. The rerender tests check this.
   picks them up. As soon as the message appears, the position is restored and holding resumes.
 - **Anchor gone** (history unloaded): the guard waits 2.5 s for it to come back, then shows
   *"Messenger reloaded this chat and moved you."* with **Find my place**.
+- **Only the message you were reading is gone:** if the top or bottom anchor survives, the
+  view is held on that one instead. If the primary (middle) anchor hasn't come back after
+  2.5 s, for example because Messenger loaded older history above it, the guard offers
+  *"Messenger unloaded the message you were reading."* with **Find my place**.
 - **Find my place** repeatedly scrolls to the oldest edge, waits for Messenger to load more
-  history, and checks for the signature. It stops when the message is found, when nothing new
+  history, and checks for the signature. If the view is already at the top, it nudges by
+  1 px first so Messenger sees a scroll. It stops when the message is found, when nothing new
   loads three times in a row, after 40 steps, or when you scroll yourself.
 
 ## 8. Finding chats without class names

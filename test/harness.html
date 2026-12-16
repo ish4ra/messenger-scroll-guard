@@ -14,6 +14,7 @@
              scrollTop | smooth | intoView | focus | rerender | remount |
              stick | reload | all | none
     reverse  1 = column-reverse message list (newest at scrollTop 0)
+             (reload keeps the newest 30 rows; tests set window.__keep to change it)
     nocomp   1 = do not compensate when older history is inserted above
     inject   1 = load ../messenger-scroll-guard.user.js before the page
                  (like @run-at document-start), for manual testing
@@ -139,6 +140,7 @@
 
   sc.addEventListener('scroll', onScroll);
   function onScroll() {
+    if (window.__noAutoLoad) return; // tests: pretend Messenger is slow to load history
     const nearOldest = REVERSE ? sc.scrollHeight - sc.clientHeight + sc.scrollTop < 60 : sc.scrollTop < 60;
     if (nearOldest && !loading && oldest > 0) {
       loading = true;
@@ -189,7 +191,7 @@
         case 'reload':
           // Throw the history away: only the newest messages survive.
           setTimeout(() => {
-            const keep = Array.from(list.children).slice(-30);
+            const keep = Array.from(list.children).slice(-(window.__keep || 30));
             oldest = Number(keep[0].dataset.i) || TOTAL - 30;
             list.replaceChildren(...keep.map((r) => r.cloneNode(true)));
             toBottom();

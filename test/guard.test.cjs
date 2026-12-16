@@ -300,18 +300,69 @@ test('the chat list keeps its place when Messenger scrolls it to the top', async
 // ---------------------------------------------------------------------------
 // Recovery
 // ---------------------------------------------------------------------------
-test('"Find my place" brings you back after Messenger throws the history away', async () => {
-  const page = await open('mode=reload');
-  await scrollUp(page, 2400);
-  const ref = await reference(page);
-  assert.ok(Number(ref.i) < 270, 'reference message will be unloaded by the reload');
-  await sendReply(page);
+// The guard remembers the messages at 20%, 45% (the one you are reading) and
+// 75% of the chat's height. These tests decide exactly which of them survive a
+// reload, so the outcome doesn't depend on fonts or line wrapping.
+async function prepareReload(page, keepBottomAnchor) {
+  return page.evaluate((keepBottom) => {
+    const { scroller, list } = window.harness;
+    const r = scroller.getBoundingClientRect();
+    const rowAt = (f) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height * f).closest('[data-i]');
+    const rows = Array.from(list.children);
+    const bottom = rows.indexOf(rowAt(0.75));
+    const reading = rows.indexOf(rowAt(0.45));
+    // After sending there is one extra row; reload keeps the newest __keep rows.
+    window.__keep = rows.length + 1 - (keepBottom ? bottom : bottom + 1);
+    return { bottom: rows[bottom].dataset.i, reading: rows[reading].dataset.i };
+  }, keepBottomAnchor);
+}
+
+async function findMyPlace(page, ref) {
   const find = page.locator('messenger-scroll-guard .toast button', { hasText: 'Find my place' });
-  await find.waitFor({ timeout: 6000 });
+  await find.waitFor({ timeout: 8000 });
+  await page.evaluate(() => (window.__noAutoLoad = false)); // Messenger loads history on request
   await find.click();
   await page.waitForFunction((i) => window.harness.rowOffset(i) !== null, ref.i, { timeout: 15000 });
   await page.waitForTimeout(300);
   await assertHeld(page, ref, 'after Find my place');
+}
+
+test('"Find my place" brings you back after Messenger throws the history away', async () => {
+  const page = await open('mode=reload');
+  await scrollUp(page, 2400);
+  const ref = await reference(page);
+  await prepareReload(page, false);
+  await page.evaluate(() => (window.__noAutoLoad = true));
+  await sendReply(page);
+  assert.equal(await offset(page, ref.i), null, 'the message you were reading was unloaded');
+  await findMyPlace(page, ref);
+  await done(page);
+});
+
+test('"Find my place" is offered when only the message you were reading was unloaded', async () => {
+  const page = await open('mode=reload');
+  await scrollUp(page, 2400);
+  const ref = await reference(page);
+  const rows = await prepareReload(page, true);
+  await page.evaluate(() => (window.__noAutoLoad = true));
+  await sendReply(page);
+  assert.equal(await offset(page, ref.i), null, 'the message you were reading was unloaded');
+  const survivor = await offset(page, rows.bottom);
+  const height = await page.evaluate(() => window.harness.scroller.clientHeight);
+  assert.ok(survivor >= 0 && survivor < height, `the surviving message is still on screen, no jump to the latest (${survivor}px)`);
+  await findMyPlace(page, ref);
+  await done(page);
+});
+
+test('the message you were reading comes back in place by itself when Messenger reloads older history', async () => {
+  const page = await open('mode=reload');
+  await scrollUp(page, 2400);
+  const ref = await reference(page);
+  await prepareReload(page, true);
+  await sendReply(page);
+  await page.waitForFunction((i) => window.harness.rowOffset(i) !== null, ref.i, { timeout: 8000 });
+  await page.waitForTimeout(300);
+  await assertHeld(page, ref, 'after history reloaded');
   await done(page);
 });
 
